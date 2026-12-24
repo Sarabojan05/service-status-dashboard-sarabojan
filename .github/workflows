@@ -1,0 +1,52 @@
+name: Validate and deploy
+
+on:
+  push:
+    branches: [main]
+
+env:
+  SITE_DIR: site
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check required files
+        run: |
+          for file in index.html styles.css app.js; do
+            test -s "$SITE_DIR/$file" || { echo "::error::$SITE_DIR/$file is missing or empty"; exit 1; }
+          done
+
+      - name: Check heading
+        run: |
+          grep -q "<h1>Service Status Dashboard</h1>" "$SITE_DIR/index.html" || { echo "::error::Heading 'Service Status Dashboard' is missing"; exit 1; }
+
+      - name: Check form ID
+        run: |
+          grep -q 'id="incident-form"' "$SITE_DIR/index.html" || { echo "::error::Form with ID incident-form is missing"; exit 1; }
+
+      - name: Check JavaScript syntax
+        run: node --check "$SITE_DIR/app.js"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.SITE_DIR }}
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
